@@ -2,7 +2,7 @@ from enum import IntEnum
 from functools import lru_cache
 from itertools import filterfalse
 from operator import attrgetter
-from typing import TYPE_CHECKING, Iterable, NamedTuple, Sequence
+from typing import TYPE_CHECKING, Iterable, Literal, NamedTuple, Sequence
 
 from .cells import (
     _is_single_cell_widths,
@@ -446,6 +446,36 @@ class Segment(NamedTuple):
         return shaped_lines
 
     @classmethod
+    def _align_lines(
+        cls: type["Segment"],
+        lines: list[list["Segment"]],
+        width: int,
+        height: int,
+        style: Style,
+        new_lines: bool,
+        vertical: Literal["top", "middle", "bottom"],
+    ) -> list[list["Segment"]]:
+        """Shared implementation of align_top, align_middle and align_bottom.
+
+        Crops ``lines`` to ``height``, or pads them with blank lines of ``width``
+        cells: below the content ("top"), above it ("bottom"), or split around it
+        with the odd line below ("middle").
+        """
+        extra_lines = height - len(lines)
+        if not extra_lines:
+            return lines[:]
+        lines = lines[:height]
+        blank = cls(" " * width + "\n", style) if new_lines else cls(" " * width, style)
+        if vertical == "top":
+            top_lines = 0
+        elif vertical == "bottom":
+            top_lines = extra_lines
+        else:  # "middle"
+            top_lines = extra_lines // 2
+        bottom_lines = extra_lines - top_lines
+        return [[blank]] * top_lines + lines + [[blank]] * bottom_lines
+
+    @classmethod
     def align_top(
         cls: type["Segment"],
         lines: list[list["Segment"]],
@@ -466,13 +496,7 @@ class Segment(NamedTuple):
         Returns:
             list[list[Segment]]: New list of lines.
         """
-        extra_lines = height - len(lines)
-        if not extra_lines:
-            return lines[:]
-        lines = lines[:height]
-        blank = cls(" " * width + "\n", style) if new_lines else cls(" " * width, style)
-        lines = lines + [[blank]] * extra_lines
-        return lines
+        return cls._align_lines(lines, width, height, style, new_lines, "top")
 
     @classmethod
     def align_bottom(
@@ -495,13 +519,7 @@ class Segment(NamedTuple):
         Returns:
             list[list[Segment]]: New list of lines.
         """
-        extra_lines = height - len(lines)
-        if not extra_lines:
-            return lines[:]
-        lines = lines[:height]
-        blank = cls(" " * width + "\n", style) if new_lines else cls(" " * width, style)
-        lines = [[blank]] * extra_lines + lines
-        return lines
+        return cls._align_lines(lines, width, height, style, new_lines, "bottom")
 
     @classmethod
     def align_middle(
@@ -524,15 +542,7 @@ class Segment(NamedTuple):
         Returns:
             list[list[Segment]]: New list of lines.
         """
-        extra_lines = height - len(lines)
-        if not extra_lines:
-            return lines[:]
-        lines = lines[:height]
-        blank = cls(" " * width + "\n", style) if new_lines else cls(" " * width, style)
-        top_lines = extra_lines // 2
-        bottom_lines = extra_lines - top_lines
-        lines = [[blank]] * top_lines + lines + [[blank]] * bottom_lines
-        return lines
+        return cls._align_lines(lines, width, height, style, new_lines, "middle")
 
     @classmethod
     def simplify(cls, segments: Iterable["Segment"]) -> Iterable["Segment"]:
